@@ -3,8 +3,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme.dart';
+import '../../services/app_updater.dart';
+import '../../services/vel_audio.dart';
 import '../../state/session_controller.dart';
 import '../../widgets/rumah_adat.dart';
+import '../../widgets/update_sheet.dart';
 import '../../widgets/vel_buttons.dart';
 import '../pengantar/pengantar_screen.dart';
 
@@ -31,7 +34,10 @@ class _MasukScreenState extends ConsumerState<MasukScreen> {
 
   Future<void> _submit() async {
     FocusScope.of(context).unfocus();
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      ref.read(velAudioProvider.notifier).play(VelSfx.wrong);
+      return;
+    }
 
     final session = await ref.read(velControllerProvider.notifier).join(
           code: _code.text,
@@ -114,6 +120,11 @@ class _MasukScreenState extends ConsumerState<MasukScreen> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          if (ref.watch(velUpdateProvider).hasUpdate &&
+                              !ref.watch(velUpdateProvider).dismissed) ...[
+                            const VelUpdateBanner(),
+                            const SizedBox(height: 14),
+                          ],
                           TextFormField(
                             controller: _code,
                             textCapitalization: TextCapitalization.characters,

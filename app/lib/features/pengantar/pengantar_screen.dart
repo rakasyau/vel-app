@@ -3,9 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme.dart';
 import '../../data/topics.dart';
+import '../../services/app_updater.dart';
 import '../../state/session_controller.dart';
 import '../../widgets/rumah_adat.dart';
+import '../../widgets/update_sheet.dart';
 import '../../widgets/vel_buttons.dart';
+import '../../widgets/vel_mascot.dart';
 import '../scan/scan_screen.dart';
 
 class PengantarScreen extends ConsumerWidget {
@@ -36,28 +39,42 @@ class PengantarScreen extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      crossAxisAlignment: WrapCrossAlignment.center,
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        VelPill(
-                          label: session?.className ?? 'Kelas',
-                          background: isDark ? VelColors.hutanSoft : VelColors.mintSoft,
-                          foreground: isDark ? VelColors.mint : VelColors.daun,
-                          icon: Icons.groups_outlined,
-                        ),
-                        if (session != null)
-                          VelPill(
-                            label: 'Hai, ${session.alias}!',
-                            background: isDark
-                                ? VelColors.darkCard
-                                : const Color(0x140F3D2E),
-                            foreground: VelColors.onSurfaceOf(context),
-                            icon: Icons.face_outlined,
+                        Expanded(
+                          child: Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              VelPill(
+                                label: session?.className ?? 'Kelas',
+                                background: isDark ? VelColors.hutanSoft : VelColors.mintSoft,
+                                foreground: isDark ? VelColors.mint : VelColors.daun,
+                                icon: Icons.groups_outlined,
+                              ),
+                              if (session != null)
+                                VelPill(
+                                  label: 'Hai, ${session.alias}!',
+                                  background: isDark
+                                      ? VelColors.darkCard
+                                      : const Color(0x140F3D2E),
+                                  foreground: VelColors.onSurfaceOf(context),
+                                  icon: Icons.face_outlined,
+                                ),
+                            ],
                           ),
+                        ),
+                        const SizedBox(width: 8),
+                        const VelAudioToggleButton(),
                       ],
                     ),
+                    if (ref.watch(velUpdateProvider).hasUpdate &&
+                        !ref.watch(velUpdateProvider).dismissed) ...[
+                      const SizedBox(height: 12),
+                      const VelUpdateBanner(),
+                    ],
                     const SizedBox(height: 16),
                     Text(
                       'Pilih soal bangun ruang',
@@ -131,6 +148,15 @@ class PengantarScreen extends ConsumerWidget {
                       ],
                     ),
                     const SizedBox(height: 16),
+                    VelCompanionCard(
+                      mood: (progress?.completed ?? false)
+                          ? VelMood.celebrating
+                          : VelMood.guiding,
+                      message: (progress?.completed ?? false)
+                          ? 'Soal ${topic.title} sudah selesai! Kamu boleh melihat ulang atau pilih soal lain.'
+                          : 'Aku VEL! Yuk buka ${topic.title} dan amati sisi-sisinya di 3D bareng-bareng.',
+                    ),
+                    const SizedBox(height: 14),
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(

@@ -5,8 +5,12 @@ import '../../core/env.dart';
 import '../../core/theme.dart';
 import '../../data/hints.dart';
 import '../../data/models.dart';
+import '../../services/vel_audio.dart';
 import '../../state/session_controller.dart';
+import '../../widgets/update_sheet.dart';
 import '../../widgets/vel_buttons.dart';
+import '../../widgets/vel_mascot.dart';
+import '../apresiasi/apresiasi_screen.dart';
 import '../eksplorasi/eksplorasi_screen.dart';
 import '../ringkasan/ringkasan_screen.dart';
 
@@ -81,6 +85,14 @@ class _TutorScreenState extends ConsumerState<TutorScreen> {
         state.messages.first.isHint;
     final messages = needsGreeting ? [greeting, ...state.messages] : state.messages;
 
+    final mood = (state.typing || state.hintBusy)
+        ? VelMood.thinking
+        : (state.completed || state.answerFeedback == VelAnswerFeedback.stepUp)
+            ? VelMood.celebrating
+            : state.answerFeedback == VelAnswerFeedback.tryAgain
+                ? VelMood.encouraging
+                : VelMood.guiding;
+
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -90,6 +102,7 @@ class _TutorScreenState extends ConsumerState<TutorScreen> {
               topicLabel: topic.shortShape,
               step: state.step,
               hintCount: state.hintCount,
+              mood: mood,
               onBack: () => Navigator.of(context).maybePop(),
             ),
             _StepIndicator(step: state.step, completed: state.completed),
@@ -197,21 +210,46 @@ class _TutorScreenState extends ConsumerState<TutorScreen> {
                   ],
                 ),
               ),
-            _Composer(
-              controller: _input,
-              focusNode: _focus,
-              busy: state.busy,
-              hintBusy: state.hintBusy,
-              limitReached: state.limitReached,
-              hintsLeft: VelEnv.maxHints - state.hintCount,
-              onSend: _send,
-              onHint: _hint,
-              onSeeRoof: () => Navigator.of(context).pushNamed(
-                EksplorasiScreen.route,
-                arguments: true,
+            if (state.completed)
+              _CompletionActionsDock(
+                topicLabel: topic.shortShape.toLowerCase(),
+                onFinish: () {
+                  ref.read(velAudioProvider.notifier).play(VelSfx.tap);
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const ApresiasiScreen(preferNextTopic: false),
+                    ),
+                  );
+                },
+                onContinue: () {
+                  ref.read(velAudioProvider.notifier).play(VelSfx.tap);
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const ApresiasiScreen(preferNextTopic: true),
+                    ),
+                  );
+                },
+                onSummary: () {
+                  ref.read(velAudioProvider.notifier).play(VelSfx.tap);
+                  Navigator.of(context).pushNamed(RingkasanScreen.route);
+                },
+              )
+            else
+              _Composer(
+                controller: _input,
+                focusNode: _focus,
+                busy: state.busy,
+                hintBusy: state.hintBusy,
+                limitReached: state.limitReached,
+                hintsLeft: VelEnv.maxHints - state.hintCount,
+                onSend: _send,
+                onHint: _hint,
+                onSeeRoof: () => Navigator.of(context).pushNamed(
+                  EksplorasiScreen.route,
+                  arguments: true,
+                ),
+                stepHint: VelHints.promptFor(state.step, topic: state.topicId),
               ),
-              stepHint: VelHints.promptFor(state.step, topic: state.topicId),
-            ),
           ],
         ),
       ),
@@ -224,12 +262,14 @@ class _Header extends StatelessWidget {
     required this.topicLabel,
     required this.step,
     required this.hintCount,
+    required this.mood,
     required this.onBack,
   });
 
   final String topicLabel;
   final int step;
   final int hintCount;
+  final VelMood mood;
   final VoidCallback onBack;
 
   @override
@@ -237,7 +277,7 @@ class _Header extends StatelessWidget {
     final isDark = VelColors.isDark(context);
     final exhausted = hintCount >= VelEnv.maxHints;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 6, 16, 6),
+      padding: const EdgeInsets.fromLTRB(4, 6, 12, 6),
       child: Row(
         children: [
           SizedBox(
@@ -249,6 +289,8 @@ class _Header extends StatelessWidget {
               tooltip: 'Lihat model 3D',
             ),
           ),
+          VelMascot(mood: mood, size: 44),
+          const SizedBox(width: 6),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -265,9 +307,9 @@ class _Header extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
           VelPill(
-            label: '$hintCount/${VelEnv.maxHints} petunjuk',
+            label: '$hintCount/${VelEnv.maxHints}',
             background: exhausted
                 ? (isDark ? const Color(0xFF421C1A) : const Color(0xFFFFE9E6))
                 : (isDark ? VelColors.hutanSoft : VelColors.mintSoft),
@@ -276,6 +318,8 @@ class _Header extends StatelessWidget {
                 : VelColors.accentTextOf(context),
             icon: Icons.lightbulb_outline,
           ),
+          const SizedBox(width: 6),
+          const VelAudioToggleButton(),
         ],
       ),
     );
@@ -542,6 +586,98 @@ class _DotsState extends State<_Dots> with SingleTickerProviderStateMixin {
           }),
         );
       },
+    );
+  }
+}
+
+class _CompletionActionsDock extends StatelessWidget {
+  const _CompletionActionsDock({
+    required this.topicLabel,
+    required this.onFinish,
+    required this.onContinue,
+    required this.onSummary,
+  });
+
+  final String topicLabel;
+  final VoidCallback onFinish;
+  final VoidCallback onContinue;
+  final VoidCallback onSummary;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: VelColors.surfaceOf(context),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(VelRadius.sheet)),
+        boxShadow: const [BoxShadow(color: Color(0x140F3D2E), blurRadius: 20, offset: Offset(0, -6))],
+      ),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        14,
+        20,
+        16 + MediaQuery.of(context).padding.bottom,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              const VelMascot(mood: VelMood.celebrating, size: 52),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Keempat langkah $topicLabel tuntas!',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                    ),
+                    Text(
+                      'Pilih Selesai atau Lanjut untuk ke halaman apresiasi.',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: VelColors.mutedOf(context),
+                          ),
+                    ),
+                  ],
+                ),
+              ),
+              TextButton(
+                style: TextButton.styleFrom(minimumSize: const Size(48, 44)),
+                onPressed: onSummary,
+                child: Text(
+                  'Hasil',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    color: VelColors.accentTextOf(context),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: VelGhostButton(
+                  label: 'Selesai',
+                  icon: Icons.emoji_events_outlined,
+                  onPressed: onFinish,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: VelPrimaryButton(
+                  label: 'Lanjut',
+                  icon: Icons.arrow_forward_rounded,
+                  onPressed: onContinue,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

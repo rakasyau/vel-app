@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme.dart';
+import '../../services/vel_audio.dart';
 import '../../state/session_controller.dart';
 import '../../widgets/prism_view.dart';
 import '../../widgets/vel_buttons.dart';
+import '../../widgets/vel_mascot.dart';
 import '../tutor/tutor_screen.dart';
 
 class EksplorasiScreen extends ConsumerStatefulWidget {
@@ -86,6 +88,7 @@ class _EksplorasiScreenState extends ConsumerState<EksplorasiScreen> {
                 net: _net,
                 onChanged: (net) {
                   setState(() => _net = net);
+                  ref.read(velAudioProvider.notifier).play(VelSfx.tap);
                   ref.read(velControllerProvider.notifier).recordEvent(
                     net ? 'net_opened' : 'model_opened',
                   );
@@ -130,6 +133,13 @@ class _EksplorasiScreenState extends ConsumerState<EksplorasiScreen> {
                         ),
                         child: Row(
                           children: [
+                            VelMascot(
+                              mood: (_net || _exploded)
+                                  ? VelMood.celebrating
+                                  : VelMood.guiding,
+                              size: 46,
+                            ),
+                            const SizedBox(width: 8),
                             Expanded(
                               child: Text(
                                 _net
@@ -148,6 +158,7 @@ class _EksplorasiScreenState extends ConsumerState<EksplorasiScreen> {
                                 minimumSize: const Size(48, 44),
                               ),
                               onPressed: () {
+                                ref.read(velAudioProvider.notifier).play(VelSfx.tap);
                                 if (_net) {
                                   setState(() => _netOpened = !_netOpened);
                                   ref.read(velControllerProvider.notifier).recordEvent(

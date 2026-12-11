@@ -5,14 +5,19 @@ import 'package:vel_app/core/theme.dart';
 import 'package:vel_app/data/hints.dart';
 import 'package:vel_app/data/models.dart';
 import 'package:vel_app/data/topics.dart';
+import 'package:vel_app/features/apresiasi/apresiasi_screen.dart';
 import 'package:vel_app/features/eksplorasi/eksplorasi_screen.dart';
 import 'package:vel_app/features/masuk/masuk_screen.dart';
 import 'package:vel_app/features/pengantar/pengantar_screen.dart';
 import 'package:vel_app/features/ringkasan/ringkasan_screen.dart' show RingkasanScreen;
 import 'package:vel_app/features/tutor/tutor_screen.dart';
+import 'package:vel_app/services/app_updater.dart';
+import 'package:vel_app/state/session_controller.dart';
 import 'package:vel_app/widgets/prism_view.dart';
 import 'package:vel_app/widgets/rumah_adat.dart';
+import 'package:vel_app/widgets/update_sheet.dart';
 import 'package:vel_app/widgets/vel_buttons.dart';
+import 'package:vel_app/widgets/vel_mascot.dart';
 
 void main() {
   group('hint ladder & topics', () {
@@ -108,6 +113,38 @@ void main() {
       expect(summary.roofArea, 124);
       expect(summary.breakdown, isEmpty);
       expect(VelSummary.fallback.roofArea, 124);
+    });
+
+    test('GitHub updater parses semver and selects APK assets properly', () {
+      expect(isNewerVersion('v1.1.0', '1.0.0'), isTrue);
+      expect(isNewerVersion('1.0.1', '1.0.0'), isTrue);
+      expect(isNewerVersion('v2.0.0', '1.9.9'), isTrue);
+      expect(isNewerVersion('v1.0.0', '1.0.0'), isFalse);
+      expect(isNewerVersion('v0.9.9', '1.0.0'), isFalse);
+
+      final info = parseGithubRelease({
+        'tag_name': 'v1.1.0',
+        'draft': false,
+        'prerelease': false,
+        'body': 'Tambah karakter VEL dan musik latar.',
+        'html_url': 'https://github.com/rakasyau/vel-app/releases/tag/v1.1.0',
+        'assets': [
+          {
+            'name': 'checksums.txt',
+            'size': 120,
+            'browser_download_url': 'https://example.com/checksums.txt',
+          },
+          {
+            'name': 'app-release.apk',
+            'size': 60000000,
+            'browser_download_url': 'https://example.com/app-release.apk',
+          },
+        ],
+      });
+      expect(info, isNotNull);
+      expect(info!.version, '1.1.0');
+      expect(info.apkName, 'app-release.apk');
+      expect(info.apkUrl, 'https://example.com/app-release.apk');
     });
   });
 
@@ -209,7 +246,7 @@ void main() {
     testWidgets('PengantarScreen switches topics cleanly and screens handle 1.3x scaling',
         (tester) async {
       await tester.pumpWidget(host(const PengantarScreen(), textScale: 1.3));
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Buka kamera AR'), findsOneWidget);
       expect(find.text('Prisma'), findsOneWidget);
       expect(find.text('Limas'), findsOneWidget);
@@ -217,14 +254,14 @@ void main() {
       expect(find.text('Tabung'), findsOneWidget);
       await tester.ensureVisible(find.text('Tabung'));
       await tester.tap(find.text('Tabung'));
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 300));
       expect(find.textContaining('Bedug'), findsWidgets);
       expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(host(const EksplorasiScreen(), dark: true, textScale: 1.3));
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(find.text('Jaring-jaring'));
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Rapatkan'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
@@ -233,5 +270,116 @@ void main() {
       expect(find.text('Kak VEL'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('VelMascot, VelUpdateBanner, ApresiasiScreen, and Tutor completion dock render cleanly',
+        (tester) async {
+      for (final mood in VelMood.values) {
+        await tester.pumpWidget(host(Scaffold(body: Center(child: VelMascot(mood: mood)))));
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(tester.takeException(), isNull, reason: 'VelMascot failed for $mood');
+      }
+
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            velUpdateProvider.overrideWith(() => _FakeUpdateController()),
+          ],
+          child: MaterialApp(
+            theme: buildVelTheme(),
+            home: const Scaffold(body: Padding(padding: EdgeInsets.all(16), child: VelUpdateBanner())),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Versi baru v1.1.0 tersedia'), findsOneWidget);
+      expect(find.text('Update'), findsOneWidget);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            velControllerProvider.overrideWith(() => _CompletedSessionController()),
+          ],
+          child: MaterialApp(
+            theme: buildVelDarkTheme(),
+            builder: (context, inner) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.3)),
+              child: inner!,
+            ),
+            home: const TutorScreen(),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('Selesai'), findsOneWidget);
+      expect(find.text('Lanjut'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            velControllerProvider.overrideWith(() => _CompletedSessionController()),
+          ],
+          child: MaterialApp(
+            theme: buildVelDarkTheme(),
+            builder: (context, inner) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.3)),
+              child: inner!,
+            ),
+            home: const ApresiasiScreen(),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('Selamat, Rani!'), findsOneWidget);
+      expect(find.text('Lihat rincian hasil & refleksi'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
+}
+
+class _FakeUpdateController extends VelUpdateController {
+  @override
+  VelUpdateState build() => const VelUpdateState(
+        stage: VelUpdateStage.available,
+        currentVersion: '1.0.0',
+        latest: VelReleaseInfo(
+          tagName: 'v1.1.0',
+          version: '1.1.0',
+          notes: 'Rilis baru',
+          apkUrl: 'https://example.com/app-release.apk',
+          apkName: 'app-release.apk',
+          apkBytes: 59000000,
+          htmlUrl: 'https://github.com/rakasyau/vel-app/releases/tag/v1.1.0',
+        ),
+      );
+}
+
+class _CompletedSessionController extends VelController {
+  @override
+  VelState build() => VelState(
+        session: const VelSession(
+          id: 's1',
+          alias: 'Rani',
+          classId: 'c1',
+          className: 'Kelas VEL123',
+          classCode: 'VEL123',
+          topic: 'kampung_naga',
+          step: 4,
+          hintCount: 1,
+          messageCount: 10,
+          completed: true,
+        ),
+        messages: const [
+          VelMessage(
+            role: VelRole.tutor,
+            content: 'Selamat Rani, semua langkah atap Kampung Naga sudah tuntas!',
+            step: 4,
+            topic: 'kampung_naga',
+          ),
+        ],
+      );
 }

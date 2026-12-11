@@ -17,15 +17,16 @@ Aplikasi belajar bangun ruang sisi datar dan sisi lengkung berbasis arsitektur N
 ```text
 VEL/
 ├─ app/                       # Aplikasi siswa Flutter (Android-first)
-│  ├─ android/                # Bridge ARCore native Kotlin (MainActivity.kt, VelArView.kt)
-│  ├─ assets/                 # Font PlusJakartaSans, marker.png, 4 render 3D (`hero_*.png`), & 4 model `.glb`
+│  ├─ android/                # Bridge ARCore & OTA installer APK (MainActivity.kt, VelArView.kt)
+│  ├─ assets/                 # Font PlusJakartaSans, audio BGM+SFX (`audio/*.wav`), marker, 4 render 3D & 4 `.glb`
 │  ├─ lib/
 │  │  ├─ core/                # Konfigurasi env & tema (terang/gelap)
 │  │  ├─ data/                # Katalog 4 soal (`topics.dart`), model, petunjuk luring, klien Supabase REST/RPC/Functions
-│  │  ├─ features/            # Masuk, Pengantar (pemilih soal), Scan AR, Eksplorasi 3D, Kak VEL, Ringkasan
+│  │  ├─ features/            # Masuk, Pengantar, Scan AR, Eksplorasi 3D, Kak VEL, Apresiasi, Ringkasan
+│  │  ├─ services/            # Audio musik/SFX (`vel_audio.dart`) & OTA updater GitHub (`app_updater.dart`)
 │  │  ├─ state/               # SessionController (Riverpod) + progres per topik & antrean sync luring
-│  │  └─ widgets/             # PrismView/NetView CustomPainter (4 bangun), RumahAdat (render 3D Blender), tombol
-│  └─ test/                   # Unit & widget tests (11 kasus uji)
+│  │  └─ widgets/             # PrismView/NetView, RumahAdat, karakter animasi `VelMascot`, sheet suara & update
+│  └─ test/                   # Unit & widget tests (13 kasus uji)
 ├─ dashboard/                 # Repositori Git terpisah (Next.js siap Vercel; diabaikan di repo utama)
 │  ├─ app/                    # Halaman kelas (`/`), login (`/login`), server actions
 │  ├─ components/             # Kartu statistik, tabel sesi multi-soal + drawer transkrip, logout
@@ -38,6 +39,7 @@ VEL/
 ├─ scripts/
 │  ├─ build_blender_assets.py # Script headless Blender 5.2 untuk render studio PNG 1200×800 & 4 file `.glb`
 │  ├─ generate_assets.py      # Generator marker AR (PNG + PDF 12 cm) & mesh fallback `.glb`
+│  ├─ generate_audio.py       # Generator BGM lembut & SFX (tepat, salah, selesai, ketuk) dalam format WAV
 │  └─ test_guardrails.py      # Uji 20 prompt adversarial terhadap kebocoran jawaban akhir (angka & terbilang)
 └─ docs/
    ├─ PRD_VEL_MVP.md          # Spesifikasi MVP
@@ -72,7 +74,7 @@ Proyek dibagi menjadi dua repositori Git terpisah agar aplikasi mobile + backend
 ### Edge Functions (`supabase/functions/`)
 | Fungsi | Peran |
 |---|---|
-| `tutor` | Rantai LLM: `gemini-4-hydrogen` (thinking rendah) → `gemini-3.8-flash` → `gemini-flash-lite-latest` → Groq `qwen/qwen3.8-27b` → OpenRouter (`OPENROUTER_MODEL` opsional / `openrouter/free`) → petunjuk statis. Memakai rubrik KTI Kak VEL, memblokir kebocoran angka kunci maupun ejaan terbilang sebelum tahapnya (`minStep`), membatasi ≤ 3 kalimat + 1 pertanyaan dan 30 pesan/sesi, serta memajukan tahap Polya 1–4 secara kronologis. |
+| `tutor` | Rantai LLM: `gemini-4-hydrogen` (thinking rendah) → `gemini-3.8-flash` → `gemini-flash-lite-latest` → Groq `qwen/qwen3.8-27b` → OpenRouter (`OPENROUTER_MODEL` opsional / `openrouter/free`) → petunjuk statis. Memakai rubrik KTI Kak VEL, memblokir kebocoran angka kunci maupun ejaan terbilang sebelum tahapnya (`minStep`), membatasi ≤ 3 kalimat + 1 pertanyaan saat membimbing (dan balasan apresiasi tanpa pertanyaan saat tahap 4 selesai), serta memajukan tahap Polya 1–4 secara kronologis. |
 | `hint` | Memberikan petunjuk bertingkat per topik & tahap aktif (maksimal 3 petunjuk per misi). |
 | `summary` | Menghitung rincian luas & refleksi per topik (`124 m²`, `80 m²`, `84 m²`, `748 dm²`) beserta jumlah petunjuk. |
 | `sync` | Menyinkronkan antrean `events` luring (`client_event_id`) dan memperbarui `hint_count` secara idempoten. |
@@ -84,7 +86,8 @@ Proyek dibagi menjadi dua repositori Git terpisah agar aplikasi mobile + backend
 ### Fitur Utama
 - **Masuk & Pemilih Soal:** autentikasi anonim Supabase (`join_class`), validasi kode/alias, pemilih horizontal 4 soal bangun ruang dengan status progres, render arsitektur 3D studio dari Blender (`RumahAdat`), dan pengantar soal tanpa membocorkan jawaban.
 - **ARCore Native + Fallback 3D:** diimplementasikan langsung memakai `com.google.ar:core:1.54.0` pada Android (`MainActivity.kt` + `VelArView.kt`) yang merender feed kamera dan mesh 3D tiap bangun (`prisma`, `limas`, `balok`, `tabung`) ke `TextureRegistry.SurfaceProducer` tanpa konflik Z-order `GLSurfaceView`. Bila kamera ditolak, ARCore tidak tersedia, atau siswa menekan **Lihat model 3D langsung / Pakai mode 3D tanpa AR**, aplikasi beralih ke **Eksplorasi 3D** (`PrismView` & `NetView` berbasis `CustomPainter`) dengan kontrol putar sentuh intuitif (usap atas memutar sisi depan ke atas), cubit zoom, ketuk 2× reset, bongkar-pasang, dan animasi jaring-jaring tanpa membocorkan luas akhir.
-- **Tutor Socratic Kak VEL & Mode Luring:** chat 4 langkah Polya (`Pahami`, `Rencana`, `Hitung`, `Periksa`) yang ramah siswa SMP, tombol `Minta petunjuk`, banner mode luring, dan sinkronisasi otomatis saat kembali daring.
+- **Tutor Socratic Kak VEL, Halaman Apresiasi & Mode Luring:** chat 4 langkah Polya (`Pahami`, `Rencana`, `Hitung`, `Periksa`) yang ramah siswa SMP, tombol `Minta petunjuk`, banner mode luring, dan sinkronisasi otomatis saat kembali daring. Ketika tahap 4 tuntas, Kak VEL memberi apresiasi tanpa pertanyaan lanjutan dan memunculkan tombol **Selesai** serta **Lanjut** menuju **Halaman Apresiasi** interaktif (`ApresiasiScreen`) lengkap dengan efek konfeti dan statistik.
+- **Karakter Pendamping VEL, Audio & Pembaruan In-App (OTA):** maskot **VEL** animasi (`VelMascot`) mendampingi siswa di Pengantar, Eksplorasi 3D, Tutor, dan Apresiasi; diiringi musik latar lembut & SFX (tepat, salah, selesai, ketuk) yang dapat diatur dari tombol suara; serta pemeriksa rilis GitHub otomatis (`rakasyau/vel-app`) yang dapat mengunduh dan memasang APK versi terbaru langsung dari dalam aplikasi.
 - **Aksesibilitas & Tema:** token warna PRD (`hutan #0F3D2E`, `daun #1F6B4F`, `bambu #FFC247`, `ijuk #4A3B2F`, `kabut #F3F8F4`, `mint #7FE3B5`, `kamera #14231D`), font `PlusJakartaSans`, dukungan mode gelap, serta skala font `1.3×`.
 
 ### Build, Uji, dan Instalasi Android
@@ -99,7 +102,7 @@ flutter build apk --release
 Pop-Location
 ```
 
-APK rilis dihasilkan di `app/build/app/outputs/flutter-apk/app-release.apk` (`57,0 MB`). Untuk memasang ke perangkat Android lewat ADB:
+APK rilis dihasilkan di `app/build/app/outputs/flutter-apk/app-release.apk` (`59,0 MB`). Untuk memasang ke perangkat Android lewat ADB:
 
 ```powershell
 adb install -r app/build/app/outputs/flutter-apk/app-release.apk

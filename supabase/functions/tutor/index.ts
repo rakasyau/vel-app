@@ -68,20 +68,26 @@ function buildSystemPrompt(topic: TopicSpec, activeStep: number, justCompleted: 
     `TOPIK AKTIF: ${topic.title}`,
     `Konteks: ${topic.culturalContext}`,
     `Ukuran diketahui: ${topic.dimensionsSummary}`,
-    `Tahap Polya saat ini: ${justCompleted ? "Selesai (apresiasi singkat + 1 pertanyaan refleksi)" : `${activeStep} (${STEP_LABEL[activeStep]})`}`,
-    `Tujuan tahap ini: ${justCompleted ? "Apresiasi kerja keras siswa dan ajukan 1 pertanyaan refleksi tentang bangun ruang tersebut." : topic.stageGoals[activeStep]}`,
+    `Tahap Polya saat ini: ${justCompleted ? "Selesai (semua 4 tahap tuntas!)" : `${activeStep} (${STEP_LABEL[activeStep]})`}`,
+    `Tujuan tahap ini: ${justCompleted ? "Berikan ucapan selamat dan apresiasi yang tulus dalam 2–3 kalimat singkat tanpa mengajukan pertanyaan apa pun (jangan memakai tanda tanya '?'). Ajak siswa menekan tombol Selesai atau Lanjut di bawah." : topic.stageGoals[activeStep]}`,
     "",
     `PANDUAN MATERI INTERNAL (KHUSUS VALIDASI, DILARANG MEMBOCORKAN ANGKA KUNCI, ANGKA HASIL SEMENTARA, MAUPUN KATA BILANGAN TERBILANG SEBELUM TAHAP HITUNG): ${topic.internalRubric}`,
     "",
     "ATURAN FORMAT KETAT:",
-    `- Maksimal ${MAX_SENTENCES} kalimat pendek dan WAJIB ditutup dengan tepat 1 pertanyaan pemantik (?).`,
+    justCompleted
+      ? `- Maksimal ${MAX_SENTENCES} kalimat apresiasi yang hangat dan JANGAN memakai pertanyaan atau tanda tanya (?).`
+      : `- Maksimal ${MAX_SENTENCES} kalimat pendek dan WAJIB ditutup dengan tepat 1 pertanyaan pemantik (?).`,
     "- Jangan memakai daftar bernomor, bullet, atau markdown bold.",
     "- Jika obrolan melenceng, arahkan kembali ke soal dengan ramah.",
   ].join("\n");
 }
 
-/** Keep at most 3 crisp sentences and guarantee at least one helpful question. */
-export function shapeReply(raw: string, fallbackQuestion: string): string {
+/** Keep at most 3 crisp sentences; require or strip questions per completion state. */
+export function shapeReply(
+  raw: string,
+  fallbackQuestion: string,
+  requireQuestion = true,
+): string {
   const cleaned = raw
     .replace(/<think>[\s\S]*?<\/think>/gi, " ")
     .replace(/\r?\n+/g, " ")
@@ -96,6 +102,15 @@ export function shapeReply(raw: string, fallbackQuestion: string): string {
     .split(/(?<=[.!?])\s+(?=[A-ZÀ-Ö"'(])|(?<=[!?])\s+/)
     .map((s) => s.trim())
     .filter(Boolean);
+
+  if (!requireQuestion) {
+    const statements = sentences
+      .filter((s) => !s.includes("?"))
+      .slice(0, MAX_SENTENCES);
+    const out = statements.join(" ").trim();
+    if (!out) return "";
+    return /[.!]$/.test(out) ? out : `${out}.`;
+  }
 
   const kept: string[] = [];
   let questionUsed = false;
@@ -395,12 +410,15 @@ Deno.serve(async (req) => {
     }
   }
 
-  let reply = shapeReply(raw, topic.followUpQuestions[newStep]);
+  const completionAppreciation =
+    `Selamat ya, kamu berhasil menuntaskan keempat langkah pada soal ${topic.title} dengan sangat baik! Ketuk tombol Selesai atau Lanjut di bawah untuk membuka halaman apresiasi.`;
+
+  let reply = shapeReply(raw, topic.followUpQuestions[newStep], !completed);
   if (!reply) {
-    reply = topic.fallbackHints[newStep];
+    reply = completed ? completionAppreciation : topic.fallbackHints[newStep];
     provider = "offline";
   } else if (leaksKey(topic, reply, allSpoken, effectiveGuardStep)) {
-    reply = topic.antiSpoilerReply[newStep];
+    reply = completed ? completionAppreciation : topic.antiSpoilerReply[newStep];
     provider = `${provider}_filtered`;
   }
 

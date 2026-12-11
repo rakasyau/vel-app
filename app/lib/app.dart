@@ -1,14 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/theme.dart';
+import 'features/apresiasi/apresiasi_screen.dart';
 import 'features/eksplorasi/eksplorasi_screen.dart';
 import 'features/masuk/masuk_screen.dart';
 import 'features/pengantar/pengantar_screen.dart';
 import 'features/ringkasan/ringkasan_screen.dart';
 import 'features/scan/scan_screen.dart';
 import 'features/tutor/tutor_screen.dart';
+import 'services/app_updater.dart';
+import 'services/vel_audio.dart';
 import 'state/session_controller.dart';
 import 'widgets/rumah_adat.dart';
 
@@ -39,13 +44,14 @@ class VelApp extends StatelessWidget {
         ScanScreen.route: (_) => const ScanScreen(),
         EksplorasiScreen.route: (_) => const EksplorasiScreen(),
         TutorScreen.route: (_) => const TutorScreen(),
+        ApresiasiScreen.route: (_) => const ApresiasiScreen(),
         RingkasanScreen.route: (_) => const RingkasanScreen(),
       },
     );
   }
 }
 
-/// Restores a saved anonymous session before deciding where to start.
+/// Restores saved session, starts BGM + lifecycle audio hook, and checks for OTA updates.
 class _BootGate extends ConsumerStatefulWidget {
   const _BootGate();
 
@@ -53,16 +59,30 @@ class _BootGate extends ConsumerStatefulWidget {
   ConsumerState<_BootGate> createState() => _BootGateState();
 }
 
-class _BootGateState extends ConsumerState<_BootGate> {
+class _BootGateState extends ConsumerState<_BootGate> with WidgetsBindingObserver {
   bool _ready = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      unawaited(ref.read(velAudioProvider.notifier).init());
+      unawaited(ref.read(velUpdateProvider.notifier).checkForUpdate());
       await ref.read(velControllerProvider.notifier).restore();
       if (mounted) setState(() => _ready = true);
     });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    unawaited(ref.read(velAudioProvider.notifier).setLifecycle(state));
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
   }
 
   @override
@@ -71,7 +91,7 @@ class _BootGateState extends ConsumerState<_BootGate> {
 
     final session = ref.watch(velControllerProvider).session;
     if (session == null) return const MasukScreen();
-    return PengantarScreen(resume: true);
+    return const PengantarScreen(resume: true);
   }
 }
 

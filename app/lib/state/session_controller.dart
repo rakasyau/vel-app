@@ -11,6 +11,9 @@ import '../data/hints.dart';
 import '../data/models.dart';
 import '../data/topics.dart';
 import '../data/vel_api.dart';
+import '../services/vel_audio.dart';
+
+enum VelAnswerFeedback { none, stepUp, tryAgain, completed }
 
 final velApiProvider = Provider<VelApi>((ref) => VelApi(Supabase.instance.client));
 
@@ -28,6 +31,7 @@ class VelState {
     this.error,
     this.pendingEvents = 0,
     this.summary,
+    this.answerFeedback = VelAnswerFeedback.none,
   });
 
   final VelSession? session;
@@ -42,6 +46,7 @@ class VelState {
   final String? error;
   final int pendingEvents;
   final VelSummary? summary;
+  final VelAnswerFeedback answerFeedback;
 
   bool get hasSession => session != null;
   String get topicId => session?.topic ?? selectedTopic;
@@ -67,6 +72,7 @@ class VelState {
     bool clearSummary = false,
     int? pendingEvents,
     VelSummary? summary,
+    VelAnswerFeedback? answerFeedback,
   }) =>
       VelState(
         session: session ?? this.session,
@@ -81,6 +87,7 @@ class VelState {
         error: clearError ? null : (error ?? this.error),
         pendingEvents: pendingEvents ?? this.pendingEvents,
         summary: clearSummary ? null : (summary ?? this.summary),
+        answerFeedback: answerFeedback ?? this.answerFeedback,
       );
 }
 
@@ -156,8 +163,10 @@ class VelController extends Notifier<VelState> {
         },
       );
       unawaited(flushQueue());
+      unawaited(ref.read(velAudioProvider.notifier).play(VelSfx.correct));
       return session;
     } on VelApiException catch (e) {
+      unawaited(ref.read(velAudioProvider.notifier).play(VelSfx.wrong));
       state = state.copyWith(
         busy: false,
         error: e.message,
@@ -165,6 +174,7 @@ class VelController extends Notifier<VelState> {
       );
       return null;
     } catch (_) {
+      unawaited(ref.read(velAudioProvider.notifier).play(VelSfx.wrong));
       state = state.copyWith(
         busy: false,
         error: 'Tidak bisa menghubungi server. Periksa koneksi internet dulu ya!',
@@ -180,6 +190,7 @@ class VelController extends Notifier<VelState> {
       return;
     }
     if (state.topicBusy || session.topic == topicId) return;
+    unawaited(ref.read(velAudioProvider.notifier).play(VelSfx.tap));
 
     // Save current topic progress in local map immediately.
     final nextMap = Map<String, VelTopicProgress>.from(state.progressByTopic);
@@ -307,12 +318,17 @@ class VelController extends Notifier<VelState> {
           completed: completed,
         );
 
+      final feedback = completed
+          ? VelAnswerFeedback.completed
+          : (newStep > session.step ? VelAnswerFeedback.stepUp : VelAnswerFeedback.tryAgain);
+
       state = state.copyWith(
         busy: false,
         typing: false,
         offline: false,
         session: updatedSession,
         progressByTopic: updatedProgress,
+        answerFeedback: feedback,
         messages: [
           ...state.messages.map((m) => m.pending ? m.copyWith(pending: false) : m),
           VelMessage(
@@ -323,6 +339,16 @@ class VelController extends Notifier<VelState> {
             createdAt: DateTime.now(),
           ),
         ],
+      );
+      unawaited(
+        ref.read(velAudioProvider.notifier).play(
+          switch (feedback) {
+            VelAnswerFeedback.completed => VelSfx.celebrate,
+            VelAnswerFeedback.stepUp => VelSfx.correct,
+            VelAnswerFeedback.tryAgain => VelSfx.wrong,
+            VelAnswerFeedback.none => VelSfx.tap,
+          },
+        ),
       );
       unawaited(flushQueue());
     } catch (_) {
@@ -358,7 +384,12 @@ class VelController extends Notifier<VelState> {
     final session = state.session;
     if (session == null || state.hintBusy) return;
 
-    state = state.copyWith(hintBusy: true, clearError: true);
+    state = state.copyWith(
+      hintBusy: true,
+      clearError: true,
+      answerFeedback: VelAnswerFeedback.none,
+    );
+    unawaited(ref.read(velAudioProvider.notifier).play(VelSfx.tap));
 
     try {
       final data = await _api.hint(session.id, topic: session.topic);
