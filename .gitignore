@@ -1,0 +1,33 @@
+# Repo Mobile + Backend Supabase VEL
+# Website dashboard Next.js berada pada repositori terpisah di /dashboard/
+/dashboard/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Python / Blender caches
+__pycache__/
+*.py[cod]
+*.pyc
+
+# Supabase CLI local artifacts
+supabase/.temp/
+supabase/.branches/
+
+# Android / signing / builds
+*.apk
+*.aab
+*.jks
+*.keystore
+key.properties
+
+# Editor & OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
