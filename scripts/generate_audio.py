@@ -10,14 +10,18 @@ SAMPLE_RATE = 22050
 OUT_DIR = os.path.join("app", "assets", "audio")
 
 
-def write_wav(filename: str, samples: list[float]) -> None:
+def write_wav(filename: str, samples: list[float], drive: float = 1.6) -> None:
     os.makedirs(OUT_DIR, exist_ok=True)
     path = os.path.join(OUT_DIR, filename)
     peak = max((abs(s) for s in samples), default=1.0)
-    scale = min(1.0, 0.92 / peak) if peak > 0 else 1.0
+    pre_scale = drive / peak if peak > 0 else 1.0
+    # Soft-knee loudness shaping boosts perceived volume without harsh digital clipping.
+    shaped = [math.tanh(s * pre_scale) for s in samples]
+    shaped_peak = max((abs(s) for s in shaped), default=1.0)
+    out_scale = 0.97 / shaped_peak if shaped_peak > 0 else 1.0
     pcm = bytearray()
-    for s in samples:
-        val = max(-32767, min(32767, int(s * scale * 32767)))
+    for s in shaped:
+        val = max(-32767, min(32767, int(s * out_scale * 32767)))
         pcm.extend(struct.pack("<h", val))
     with wave.open(path, "wb") as wf:
         wf.setnchannels(1)
@@ -59,7 +63,7 @@ def build_sfx_correct() -> None:
     buf = [0.0] * int(0.65 * SAMPLE_RATE)
     for idx, freq in enumerate((523.25, 659.25, 783.99, 1046.50)):
         mix_tone(buf, idx * 0.075, 0.34, freq, 0.36, attack_s=0.008, overtone=0.28)
-    write_wav("sfx_correct.wav", buf)
+    write_wav("sfx_correct.wav", buf, drive=1.9)
 
 
 def build_sfx_wrong() -> None:
@@ -67,7 +71,7 @@ def build_sfx_wrong() -> None:
     buf = [0.0] * int(0.45 * SAMPLE_RATE)
     mix_tone(buf, 0.0, 0.20, 329.63, 0.38, attack_s=0.010, overtone=0.10)
     mix_tone(buf, 0.13, 0.26, 261.63, 0.38, attack_s=0.010, overtone=0.08)
-    write_wav("sfx_wrong.wav", buf)
+    write_wav("sfx_wrong.wav", buf, drive=1.8)
 
 
 def build_sfx_celebrate() -> None:
@@ -78,14 +82,14 @@ def build_sfx_celebrate() -> None:
         mix_tone(buf, idx * 0.095, 0.45, freq, 0.30, attack_s=0.010, overtone=0.30)
     for freq in (523.25, 659.25, 783.99, 1046.50):
         mix_tone(buf, 0.48, 0.92, freq, 0.20, attack_s=0.020, overtone=0.18)
-    write_wav("sfx_celebrate.wav", buf)
+    write_wav("sfx_celebrate.wav", buf, drive=1.9)
 
 
 def build_sfx_tap() -> None:
     # Subtle soft bamboo woodblock click
     buf = [0.0] * int(0.11 * SAMPLE_RATE)
     mix_tone(buf, 0.0, 0.08, 698.46, 0.26, attack_s=0.004, overtone=0.15)
-    write_wav("sfx_tap.wav", buf)
+    write_wav("sfx_tap.wav", buf, drive=1.6)
 
 
 def build_bgm_vel() -> None:
@@ -139,7 +143,7 @@ def build_bgm_vel() -> None:
                 wrap_loop=True,
             )
 
-    write_wav("bgm_vel.wav", buf)
+    write_wav("bgm_vel.wav", buf, drive=1.85)
 
 
 if __name__ == "__main__":

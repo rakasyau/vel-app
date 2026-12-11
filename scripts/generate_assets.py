@@ -34,7 +34,120 @@ def _font(size: int, bold: bool = True) -> ImageFont.FreeTypeFont:
     return ImageFont.load_default()
 
 
-def make_marker(size: int = 1200) -> Image.Image:
+def _draw_center_glyph(d: ImageDraw.ImageDraw, shape: str, cx0: int, cy0: int, cx1: int, cy1: int, size: int, rng: random.Random) -> None:
+    midx = size // 2
+    roof_y0 = cy0 + 46
+    roof_y1 = cy0 + 232
+
+    if shape == "prisma":
+        apex = (midx - 24, roof_y0 + 36)
+        r_left = (cx0 + 62, roof_y1)
+        r_right = (cx1 - 62, roof_y1)
+        d.line([apex[0] - 26, apex[1] - 28, apex[0] + 4, apex[1] + 8, apex[0] + 32, apex[1] - 26], fill=(18, 32, 25), width=10)
+        d.line([apex, r_left, r_right, apex], fill=(18, 32, 25), width=10, joint="curve")
+        d.line([apex, (apex[0] + 64, roof_y0 + 48), r_right], fill=(36, 68, 53), width=6)
+        for row in range(1, 5):
+            frac = row / 5.0
+            yy = int(apex[1] + (roof_y1 - apex[1]) * frac)
+            lx = int(apex[0] + (r_left[0] - apex[0]) * frac) + 18
+            rx = int(apex[0] + (r_right[0] - apex[0]) * frac) - 18
+            x_cur = lx
+            while x_cur + 14 < rx:
+                seg = rng.randint(14, 34)
+                d.line([x_cur, yy, min(x_cur + seg, rx), yy], fill=(18, 32, 25), width=6)
+                x_cur += seg + rng.randint(12, 28)
+    elif shape == "limas":
+        apex = (midx, roof_y0 + 8)
+        bl = (cx0 + 58, roof_y1 - 24)
+        br = (cx1 - 58, roof_y1 - 24)
+        front = (midx - 6, roof_y1 + 12)
+        d.polygon([apex, bl, front], fill=(232, 200, 145), outline=(18, 32, 25))
+        d.polygon([apex, front, br], fill=(188, 134, 62), outline=(18, 32, 25))
+        for p in (apex, bl, br, front):
+            d.ellipse([p[0] - 5, p[1] - 5, p[0] + 5, p[1] + 5], fill=(18, 32, 25))
+        d.line([bl, front, br, apex, bl, apex, br], fill=(18, 32, 25), width=8)
+        d.line([apex, front], fill=(18, 32, 25), width=8)
+        d.ellipse([apex[0] - 11, apex[1] - 11, apex[0] + 11, apex[1] + 11], fill=BAMBOO, outline=(18, 32, 25), width=4)
+    elif shape == "balok":
+        # Isometric Candi stone block with stepped brick lines
+        top_pts = [(midx, roof_y0 + 18), (midx + 116, roof_y0 + 62), (midx, roof_y0 + 106), (midx - 116, roof_y0 + 62)]
+        left_pts = [top_pts[3], top_pts[2], (midx, roof_y1), (midx - 116, roof_y1 - 44)]
+        right_pts = [top_pts[2], top_pts[1], (midx + 116, roof_y1 - 44), (midx, roof_y1)]
+        d.polygon(top_pts, fill=(195, 224, 206), outline=(18, 32, 25))
+        d.polygon(left_pts, fill=(92, 118, 102), outline=(18, 32, 25))
+        d.polygon(right_pts, fill=(60, 82, 70), outline=(18, 32, 25))
+        for pts in (top_pts, left_pts, right_pts):
+            d.line(pts + [pts[0]], fill=(18, 32, 25), width=8)
+        # Asymmetric stone joints
+        for frac in (0.35, 0.7):
+            y_l = int(top_pts[3][1] + (left_pts[3][1] - top_pts[3][1]) * frac)
+            y_m = int(top_pts[2][1] + (left_pts[2][1] - top_pts[2][1]) * frac)
+            d.line([(midx - 116, y_l), (midx, y_m), (midx + 116, y_l)], fill=(18, 32, 25), width=5)
+    else:
+        # Tabung / Bedug Masjid with elliptical end caps and diagonal rope lacing
+        x0, x1 = midx - 108, midx + 108
+        yt, yb = roof_y0 + 44, roof_y1 - 24
+        d.rectangle([x0, yt, x1, yb], fill=(74, 59, 47))
+        d.ellipse([x0, yb - 24, x1, yb + 24], fill=(56, 44, 34), outline=(18, 32, 25), width=8)
+        d.line([(x0, yt), (x0, yb)], fill=(18, 32, 25), width=8)
+        d.line([(x1, yt), (x1, yb)], fill=(18, 32, 25), width=8)
+        d.ellipse([x0, yt - 24, x1, yt + 24], fill=(236, 214, 174), outline=(18, 32, 25), width=8)
+        # Ropezig-zag across cylinder body
+        zig = []
+        for idx_z in range(7):
+            zx = x0 + 18 + idx_z * 28
+            zy = (yt + 28) if idx_z % 2 == 0 else (yb - 10)
+            zig.append((zx, zy))
+        d.line(zig, fill=BAMBOO, width=7)
+
+
+MARKER_SPECS = [
+    {
+        "topic": "kampung_naga",
+        "shape": "prisma",
+        "seed": 20260412,
+        "title": "VEL · BANGUN 1",
+        "subtitle": "PRISMA · KAMPUNG NAGA",
+        "asset_name": "marker.png",
+        "doc_stem": "VEL_Marker_1_Prisma_Kampung_Naga_12cm",
+    },
+    {
+        "topic": "pendopo_joglo",
+        "shape": "limas",
+        "seed": 20260424,
+        "title": "VEL · BANGUN 2",
+        "subtitle": "LIMAS · PENDOPO JOGLO",
+        "asset_name": "marker_2_limas.png",
+        "doc_stem": "VEL_Marker_2_Limas_Pendopo_Joglo_12cm",
+    },
+    {
+        "topic": "candi_borobudur",
+        "shape": "balok",
+        "seed": 20260436,
+        "title": "VEL · BANGUN 3",
+        "subtitle": "BALOK · CANDI BOROBUDUR",
+        "asset_name": "marker_3_balok.png",
+        "doc_stem": "VEL_Marker_3_Balok_Candi_Borobudur_12cm",
+    },
+    {
+        "topic": "bedug_tabung",
+        "shape": "tabung",
+        "seed": 20260448,
+        "title": "VEL · BANGUN 4",
+        "subtitle": "TABUNG · BEDUG MASJID",
+        "asset_name": "marker_4_tabung.png",
+        "doc_stem": "VEL_Marker_4_Tabung_Bedug_Masjid_12cm",
+    },
+]
+
+
+def make_marker(
+    size: int = 1200,
+    shape: str = "prisma",
+    seed: int = 20260412,
+    title: str = "VEL · BANGUN 1",
+    subtitle: str = "PRISMA · KAMPUNG NAGA",
+) -> Image.Image:
     """High-feature, non-repeating asymmetric fiducial tuned for ARCore Augmented Images.
 
     Google ARCore requires high corner density distributed across all quadrants without
@@ -42,7 +155,7 @@ def make_marker(size: int = 1200) -> Image.Image:
     asymmetric geometric clusters in dark ink / slate contrast keeps tracking reliable
     and prints cleanly in both color and B/W.
     """
-    rng = random.Random(20260412)
+    rng = random.Random(seed)
     img = Image.new("RGB", (size, size), (244, 248, 245))
     d = ImageDraw.Draw(img)
 
@@ -136,7 +249,7 @@ def make_marker(size: int = 1200) -> Image.Image:
                 ]
                 d.polygon(inner_tri, fill=(244, 248, 245))
 
-    # Central asymmetric Kampung Naga ethnomathematics diagram card -------------
+    # Central asymmetric ethnomathematics diagram card -------------
     cx0, cy0 = int(size * 0.28), int(size * 0.28)
     cx1, cy1 = int(size * 0.72), int(size * 0.72)
     d.rounded_rectangle(
@@ -153,40 +266,17 @@ def make_marker(size: int = 1200) -> Image.Image:
         width=4,
     )
 
-    # Textured ijuk-roof glyph in upper center card
-    midx = size // 2
-    roof_y0 = cy0 + 52
-    roof_y1 = cy0 + 235
-    apex = (midx - 24, roof_y0 + 12)
-    r_left = (cx0 + 62, roof_y1)
-    r_right = (cx1 - 62, roof_y1)
-    # Julang ngapak horns
-    d.line([apex[0] - 28, apex[1] - 32, apex[0] + 4, apex[1] + 8, apex[0] + 34, apex[1] - 30], fill=(18, 32, 25), width=10)
-    d.line([apex, r_left, r_right, apex], fill=(18, 32, 25), width=10, joint="curve")
-    d.line([apex, (apex[0] + 64, roof_y0 + 30), r_right], fill=(36, 68, 53), width=6)
-    # Non-uniform shingle dashes inside the roof triangle for crisp interior features
-    for row in range(1, 5):
-        frac = row / 5.0
-        yy = int(apex[1] + (roof_y1 - apex[1]) * frac)
-        lx = int(apex[0] + (r_left[0] - apex[0]) * frac) + 18
-        rx = int(apex[0] + (r_right[0] - apex[0]) * frac) - 18
-        x_cur = lx
-        while x_cur + 14 < rx:
-            seg = rng.randint(14, 34)
-            d.line([x_cur, yy, min(x_cur + seg, rx), yy], fill=(18, 32, 25), width=6)
-            x_cur += seg + rng.randint(12, 28)
+    _draw_center_glyph(d, shape, cx0, cy0, cx1, cy1, size, rng)
 
     # Clear wordmark below glyph (zero overlap, inside inner card margins)
-    big = _font(int(size * 0.056))
-    small = _font(int(size * 0.025), bold=True)
-    text = "VEL · 12 CM"
-    tw = d.textbbox((0, 0), text, font=big)
+    big = _font(int(size * 0.044))
+    small = _font(int(size * 0.023), bold=True)
+    tw = d.textbbox((0, 0), title, font=big)
     tx = (size - (tw[2] - tw[0])) // 2
     ty = cy0 + 266
-    d.text((tx, ty), text, font=big, fill=(18, 32, 25))
-    sub = "AR ATAP KAMPUNG NAGA"
-    sw = d.textbbox((0, 0), sub, font=small)
-    d.text(((size - (sw[2] - sw[0])) // 2, ty + int(size * 0.088)), sub, font=small, fill=(36, 68, 53))
+    d.text((tx, ty), title, font=big, fill=(18, 32, 25))
+    sw = d.textbbox((0, 0), subtitle, font=small)
+    d.text(((size - (sw[2] - sw[0])) // 2, ty + int(size * 0.072)), subtitle, font=small, fill=(36, 68, 53))
 
     # Asymmetric corner micro-dots inside the central card so corners carry features too
     for k, (px, py) in enumerate([(cx0 + 52, cy0 + 48), (cx1 - 88, cy0 + 48), (cx0 + 52, cy1 - 48), (cx1 - 102, cy1 - 48)]):
@@ -331,11 +421,18 @@ def main() -> None:
     os.makedirs(MODEL_DIR, exist_ok=True)
     os.makedirs(DOC_DIR, exist_ok=True)
 
-    marker = make_marker(1200)
-    marker.save(os.path.join(IMG_DIR, "marker.png"), optimize=True)
-    marker.save(os.path.join(DOC_DIR, "VEL_Marker_12cm.png"), optimize=True)
-    marker.save(os.path.join(DOC_DIR, "VEL_Marker_12cm.pdf"), resolution=254.0)  # 100 px/cm -> 12 cm
-    print("marker png + pdf written")
+    for spec in MARKER_SPECS:
+        marker = make_marker(
+            size=1200,
+            shape=spec["shape"],
+            seed=spec["seed"],
+            title=spec["title"],
+            subtitle=spec["subtitle"],
+        )
+        marker.save(os.path.join(IMG_DIR, spec["asset_name"]), optimize=True)
+        marker.save(os.path.join(DOC_DIR, f"{spec['doc_stem']}.png"), optimize=True)
+        marker.save(os.path.join(DOC_DIR, f"{spec['doc_stem']}.pdf"), resolution=254.0)
+        print(f"marker {spec['doc_stem']} png + pdf written")
 
     glb = build_glb()
     with open(os.path.join(MODEL_DIR, "atap_kampung_naga.glb"), "wb") as fh:

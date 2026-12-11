@@ -2,6 +2,9 @@
 # Website dashboard Next.js berada pada repositori terpisah di /dashboard/
 /dashboard/
 
+# Backend Supabase di-deploy terpisah via Supabase cloud (tidak memengaruhi build APK)
+/supabase/
+
 # Environment & secrets
 .env
 .env.*

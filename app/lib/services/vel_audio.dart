@@ -88,14 +88,25 @@ class VelAudioController extends Notifier<VelAudioState> {
     _bgmPlayer ??= AudioPlayer(playerId: 'vel_bgm');
     _sfxPlayer ??= AudioPlayer(playerId: 'vel_sfx');
     try {
-      await AudioPlayer.global.setAudioContext(
+      await _bgmPlayer?.setAudioContext(
         AudioContext(
           android: const AudioContextAndroid(
             isSpeakerphoneOn: false,
             stayAwake: false,
             contentType: AndroidContentType.music,
             usageType: AndroidUsageType.game,
-            audioFocus: AndroidAudioFocus.gainTransientMayDuck,
+            audioFocus: AndroidAudioFocus.gain,
+          ),
+        ),
+      );
+      await _sfxPlayer?.setAudioContext(
+        AudioContext(
+          android: const AudioContextAndroid(
+            isSpeakerphoneOn: false,
+            stayAwake: false,
+            contentType: AndroidContentType.sonification,
+            usageType: AndroidUsageType.assistanceSonification,
+            audioFocus: AndroidAudioFocus.none,
           ),
         ),
       );
@@ -109,7 +120,7 @@ class VelAudioController extends Notifier<VelAudioState> {
       final player = _bgmPlayer;
       if (player == null) return;
       await player.setReleaseMode(ReleaseMode.loop);
-      await player.setVolume(0.22);
+      await player.setVolume(0.55);
       if (player.state != PlayerState.playing) {
         await player.play(AssetSource('audio/bgm_vel.wav'));
       }
@@ -169,7 +180,7 @@ class VelAudioController extends Notifier<VelAudioState> {
       if (player == null) return;
       await player.stop();
       await player.setReleaseMode(ReleaseMode.stop);
-      await player.setVolume(sfx == VelSfx.tap ? 0.45 : 0.72);
+      await player.setVolume(sfx == VelSfx.tap ? 0.85 : 1.0);
       await player.play(AssetSource(sfx.assetPath));
     } on MissingPluginException {
       // Ignore in widget tests without platform channels.

@@ -127,19 +127,34 @@ class VelArSessionController(
             }
 
             val arSession = Session(activity)
-            val assetKey = FlutterInjector.instance()
-                .flutterLoader()
-                .getLookupKeyForAsset("assets/images/marker.png")
-            val bitmap = activity.assets.open(assetKey).use { BitmapFactory.decodeStream(it) }
-                ?: run {
-                    arSession.close()
-                    result.error("UNAVAILABLE", "marker_missing", null)
-                    return
-                }
-
             val db = AugmentedImageDatabase(arSession)
-            db.addImage("vel-roof", bitmap, 0.12f)
-            bitmap.recycle()
+            val markerAssets = listOf(
+                "kampung_naga" to "assets/images/marker.png",
+                "pendopo_joglo" to "assets/images/marker_2_limas.png",
+                "candi_borobudur" to "assets/images/marker_3_balok.png",
+                "bedug_tabung" to "assets/images/marker_4_tabung.png",
+            )
+            var loadedCount = 0
+            for ((markerName, assetPath) in markerAssets) {
+                try {
+                    val assetKey = FlutterInjector.instance()
+                        .flutterLoader()
+                        .getLookupKeyForAsset(assetPath)
+                    val bitmap = activity.assets.open(assetKey).use { BitmapFactory.decodeStream(it) }
+                    if (bitmap != null) {
+                        db.addImage(markerName, bitmap, 0.12f)
+                        bitmap.recycle()
+                        loadedCount++
+                    }
+                } catch (_: Throwable) {
+                    // Skip missing optional shape marker cleanly.
+                }
+            }
+            if (loadedCount == 0) {
+                arSession.close()
+                result.error("UNAVAILABLE", "marker_missing", null)
+                return
+            }
 
             val config = Config(arSession).apply {
                 augmentedImageDatabase = db
