@@ -117,10 +117,23 @@ void main() {
 
     test('GitHub updater parses semver and selects APK assets properly', () {
       expect(isNewerVersion('v1.1.0', '1.0.0'), isTrue);
+      expect(isNewerVersion('v1.1.1', '1.1.0'), isTrue);
       expect(isNewerVersion('1.0.1', '1.0.0'), isTrue);
       expect(isNewerVersion('v2.0.0', '1.9.9'), isTrue);
       expect(isNewerVersion('v1.0.0', '1.0.0'), isFalse);
       expect(isNewerVersion('v0.9.9', '1.0.0'), isFalse);
+
+      expect(
+        extractTagFromRedirectUrl('https://github.com/rakasyau/vel-app/releases/tag/v1.1.1'),
+        'v1.1.1',
+      );
+      expect(
+        extractApkUrlFromHtml(
+          '<a href="/rakasyau/vel-app/releases/download/v1.1.1/app-release.apk">app</a>',
+          'rakasyau/vel-app',
+        ),
+        'https://github.com/rakasyau/vel-app/releases/download/v1.1.1/app-release.apk',
+      );
 
       final info = parseGithubRelease({
         'tag_name': 'v1.1.0',

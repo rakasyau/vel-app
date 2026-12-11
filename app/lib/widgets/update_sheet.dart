@@ -161,7 +161,9 @@ class _UpdateSheetContent extends ConsumerWidget {
                                 : state.stage == VelUpdateStage.checking
                                     ? 'Mengecek rilis terbaru di GitHub...'
                                     : 'Versi terpasang: v${state.currentVersion}')
-                          : 'Terpasang v${state.currentVersion} → Baru ${release.tagName} (${release.sizeLabel})',
+                          : (release.sizeLabel.isEmpty
+                                ? 'Terpasang v${state.currentVersion} → Baru ${release.tagName}'
+                                : 'Terpasang v${state.currentVersion} → Baru ${release.tagName} (${release.sizeLabel})'),
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(color: muted),
                     ),
                   ],

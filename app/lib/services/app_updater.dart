@@ -118,6 +118,22 @@ bool isNewerVersion(String latestRaw, String currentRaw) {
   return false;
 }
 
+/// Extracts the release tag from a GitHub web redirect (`/releases/tag/v1.1.1`).
+String? extractTagFromRedirectUrl(String location) {
+  final match = RegExp(r'/releases/tag/([^/?#]+)').firstMatch(location.trim());
+  return match?.group(1);
+}
+
+/// Extracts the APK download URL from GitHub `/releases/expanded_assets/<tag>` HTML.
+String? extractApkUrlFromHtml(String html, String repoSlug) {
+  final match = RegExp(
+    'href=["\'](/${RegExp.escape(repoSlug)}/releases/download/[^"\']+\\.apk)["\']',
+    caseSensitive: false,
+  ).firstMatch(html);
+  final path = match?.group(1);
+  return path == null ? null : 'https://github.com$path';
+}
+
 /// Parses a GitHub `/releases/latest` JSON payload into [VelReleaseInfo] if an APK asset exists.
 VelReleaseInfo? parseGithubRelease(Map<String, dynamic> json) {
   if (json['draft'] == true || json['prerelease'] == true) return null;
@@ -150,8 +166,10 @@ VelReleaseInfo? parseGithubRelease(Map<String, dynamic> json) {
 /// Checks GitHub Releases (`rakasyau/vel-app`) and runs in-app APK updates on Android.
 class VelUpdateController extends Notifier<VelUpdateState> {
   static const _channel = MethodChannel('vel_app_updater');
+  static const _repoSlug = 'rakasyau/vel-app';
   static const _latestReleaseUrl =
-      'https://api.github.com/repos/rakasyau/vel-app/releases/latest';
+      'https://api.github.com/repos/$_repoSlug/releases/latest';
+  static const _webLatestUrl = 'https://github.com/$_repoSlug/releases/latest';
 
   bool _checkedOnce = false;
 
@@ -184,22 +202,32 @@ class VelUpdateController extends Notifier<VelUpdateState> {
 
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 7);
     try {
+      VelReleaseInfo? parsed;
       final req = await client.getUrl(Uri.parse(_latestReleaseUrl));
       req.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
       req.headers.set(HttpHeaders.userAgentHeader, 'VEL-Android-App/$installed');
       final res = await req.close().timeout(const Duration(seconds: 8));
-      if (res.statusCode != 200) {
+      if (res.statusCode == 200) {
+        final raw = await utf8.decodeStream(res);
+        parsed = parseGithubRelease(jsonDecode(raw) as Map<String, dynamic>);
+      } else {
+        await res.drain<void>();
+        // GitHub REST API is limited to 60 req/hr per IP; fall back to github.com redirect.
+        parsed = await _fetchLatestViaWebRedirect(client, installed);
+      }
+
+      if (parsed == null) {
         if (force) {
           state = state.copyWith(
-            stage: VelUpdateStage.upToDate,
+            stage: VelUpdateStage.error,
             currentVersion: installed,
+            error: 'Gagal memeriksa pembaruan dari GitHub. Coba lagi sebentar.',
           );
         }
         return;
       }
-      final raw = await utf8.decodeStream(res);
-      final parsed = parseGithubRelease(jsonDecode(raw) as Map<String, dynamic>);
-      if (parsed != null && isNewerVersion(parsed.version, installed)) {
+
+      if (isNewerVersion(parsed.version, installed)) {
         state = state.copyWith(
           stage: VelUpdateStage.available,
           currentVersion: installed,
@@ -222,6 +250,52 @@ class VelUpdateController extends Notifier<VelUpdateState> {
       }
     } finally {
       client.close(force: true);
+    }
+  }
+
+  Future<VelReleaseInfo?> _fetchLatestViaWebRedirect(
+    HttpClient client,
+    String installed,
+  ) async {
+    try {
+      final req = await client.getUrl(Uri.parse(_webLatestUrl));
+      req.followRedirects = false;
+      req.headers.set(HttpHeaders.userAgentHeader, 'VEL-Android-App/$installed');
+      final res = await req.close().timeout(const Duration(seconds: 8));
+      await res.drain<void>();
+      final location = res.headers.value(HttpHeaders.locationHeader) ?? '';
+      final tag = extractTagFromRedirectUrl(location);
+      if (tag == null || tag.isEmpty) return null;
+
+      var apkUrl = 'https://github.com/$_repoSlug/releases/download/$tag/app-release.apk';
+      try {
+        final assetsReq = await client.getUrl(
+          Uri.parse('https://github.com/$_repoSlug/releases/expanded_assets/$tag'),
+        );
+        assetsReq.headers.set(HttpHeaders.userAgentHeader, 'VEL-Android-App/$installed');
+        final assetsRes = await assetsReq.close().timeout(const Duration(seconds: 8));
+        if (assetsRes.statusCode == 200) {
+          final html = await utf8.decodeStream(assetsRes);
+          apkUrl = extractApkUrlFromHtml(html, _repoSlug) ?? apkUrl;
+        } else {
+          await assetsRes.drain<void>();
+        }
+      } catch (_) {}
+
+      final apkName = Uri.parse(apkUrl).pathSegments.isNotEmpty
+          ? Uri.parse(apkUrl).pathSegments.last
+          : 'app-release.apk';
+      return VelReleaseInfo(
+        tagName: tag,
+        version: tag.replaceFirst(RegExp(r'^[vV]'), ''),
+        notes: 'Rilis terbaru $tag tersedia dari GitHub Releases.',
+        apkUrl: apkUrl,
+        apkName: apkName,
+        apkBytes: 0,
+        htmlUrl: 'https://github.com/$_repoSlug/releases/tag/$tag',
+      );
+    } catch (_) {
+      return null;
     }
   }
 

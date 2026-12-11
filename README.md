@@ -13,7 +13,7 @@
   [![Flutter](https://img.shields.io/badge/Flutter-Android_App-02569B?style=for-the-badge&logo=flutter&logoColor=white)](https://flutter.dev)
   [![ARCore](https://img.shields.io/badge/Google_ARCore-Image_Tracking-4285F4?style=for-the-badge&logo=google&logoColor=white)](#%EF%B8%8F-empat-soal-bangun-ruang--marker-ar)
   [![Pedagogy](https://img.shields.io/badge/Tutor_AI-Polya_1--4_%26_ZPD-FFC247?style=for-the-badge)](#fitur-utama)
-  [![Release](https://img.shields.io/badge/Release-v1.1.1-0F3D2E?style=for-the-badge&logo=github&logoColor=white)](https://github.com/rakasyau/vel-app/releases/latest)
+  [![Release](https://img.shields.io/badge/Release-v1.1.2-0F3D2E?style=for-the-badge&logo=github&logoColor=white)](https://github.com/rakasyau/vel-app/releases/latest)
 
 </div>
 
